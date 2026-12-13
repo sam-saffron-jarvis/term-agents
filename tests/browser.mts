@@ -181,6 +181,61 @@ async function mobile(engine: Browser, name: string, expected: string) {
     await phone.close();
   }
 }
+async function topics(page: Page) {
+  const calls: string[] = [];
+  page.on('request', (req) => {
+    if (req.url().endsWith('/title/refresh')) calls.push(req.url());
+  });
+  const supported = await page.evaluate(() => !!window.testHost.sessions.watchTitle);
+  await btn(page, 'Chat with One').click();
+  const id = await switched(page, '');
+  const chat = btn(page, 'Chat with One');
+  const topic = chat.locator('.ta-topic');
+  async function turn(text: string, n: number) {
+    await page.locator('#promptInput').fill(text);
+    await btn(page, 'Send message').click();
+    await page
+      .locator('#messages')
+      .getByText('Answer: VOICE-one', { exact: true })
+      .nth(n - 1)
+      .waitFor();
+    await btn(page, 'Send message').waitFor({ state: 'attached' });
+  }
+  await turn('Museum hours?', 1);
+  await topic.filter({ hasText: 'Museum opening hours' }).waitFor();
+  await turn('Time to head home', 2);
+  await turn('When is the last train?', 3);
+  const expected = supported ? 'Evening train times' : 'Museum opening hours';
+  await topic.filter({ hasText: expected }).waitFor();
+  assert.equal(await chat.locator('strong').textContent(), 'One');
+  await snapshot(page, 'titles-sidebar');
+  await btn(page, 'New chat with One').click();
+  await switched(page, id);
+  await turn('Separate task', 1);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.ta-all').click();
+  await btn(dialog(page), 'One').getByText(expected, { exact: true }).waitFor();
+  assert.equal(await dialog(page).locator('.ta-topic').filter({ hasText: expected }).count(), 1);
+  await snapshot(page, 'titles-drawer');
+  const rename = await page.request.patch(`${base}v1/sessions/${id}`, {
+    data: { name: 'My own title' },
+  });
+  assert.ok(rename.ok());
+  await btn(dialog(page), 'One').getByText('My own title', { exact: true }).waitFor();
+  await btn(dialog(page), 'One').click();
+  await page.waitForFunction((id) => window.testHost.getContext().sessionId === id, id);
+  await turn('Keep this label', 4);
+  await btn(page, 'Open sidebar').click();
+  assert.equal(await topic.textContent(), 'My own title');
+  assert.ok(calls.every((url) => url.endsWith(`/sessions/${id}/title/refresh`)));
+  assert.equal(calls.length, supported ? 3 : 0);
+  console.log(
+    'PASS',
+    supported ? 'recent title updates' : 'old host fallback',
+    'ongoing only, sidebar, phone drawer and separate chat',
+  );
+}
+
 async function project(page: Page) {
   const project = (await (await page.request.get(base + 'v1/projects')).json()).data[0];
   assert.ok(project);
@@ -321,7 +376,8 @@ page.on('dialog', (d) => d.accept());
 try {
   await page.locator('.ta-empty').first().waitFor();
   for (const name of ['one', 'two', 'three', 'four', 'five', 'six']) await pin(page, name);
-  if (mode === 'projects') await project(page);
+  if (mode === 'titles') await topics(page);
+  else if (mode === 'projects') await project(page);
   else {
     await snapshot(page, 'desktop');
     await btn(page, 'Edit Two').click();

@@ -1,6 +1,7 @@
 import { el, button, face, note } from './elements.js';
 import { navigation } from './roster.js';
 import { sheet } from './sheet.js';
+import { topics } from './topics.js';
 import { teamUI } from './team.js';
 
 export function activate(ui) {
@@ -25,7 +26,8 @@ export function activate(ui) {
     return nav.open(seat, fresh);
   }
   const refreshers = new Map();
-  const team = teamUI(ui, sheet(ui), open, notice, (seat, delta) =>
+  const titles = topics(ui, sidebar);
+  const team = teamUI(ui, sheet(ui), open, notice, titles.subtitle, (seat, delta) =>
     refreshers.get(seat.workspace)?.(seat.id, delta),
   );
   const personal = el('section', 'ta ta-team');
@@ -56,6 +58,9 @@ export function activate(ui) {
     linkedRows = [],
     stopLinked,
     railRows;
+  function syncTitles() {
+    titles.sync([...teams.values(), linkedRows]);
+  }
   // Pinned / Recent / Search rows do not carry a project ID. Only the native
   // breadcrumb plus an actual project bookmark can resolve a collapsed team.
   function trackProject(id) {
@@ -63,6 +68,7 @@ export function activate(ui) {
     stopLinked?.();
     linkedId = id;
     linkedRows = [];
+    syncTitles();
     if (id)
       stopLinked = ui.db.watch(
         'project_for_chat',
@@ -70,6 +76,7 @@ export function activate(ui) {
         ({ rows }) => {
           if (linkedId !== id) return;
           linkedRows = rows;
+          syncTitles();
           activeKey = '';
           schedule();
         },
@@ -149,7 +156,7 @@ export function activate(ui) {
               () => open(seat),
               'ta-chat',
               el('strong', '', seat.label),
-              el('span', 'ta-sub', seat.role || seat.agent),
+              el('span', 'ta-sub', titles.subtitle(seat)),
             ),
             button(`New chat with ${seat.label}`, () => open(seat, true), 'ta-fresh', ui.icon('edit')),
           );
@@ -162,6 +169,7 @@ export function activate(ui) {
           button('Choose agents', () => team.picker(workspace, seats), 'ta-empty', '＋ Choose agents'),
         );
       if (!workspace) home = rows;
+      syncTitles();
       activeKey = '';
       schedule();
     }
@@ -178,6 +186,7 @@ export function activate(ui) {
       stop();
       if (refreshers.get(workspace) === refresh) refreshers.delete(workspace);
       teams.delete(container);
+      syncTitles();
       activeKey = '';
       schedule();
     };
@@ -245,6 +254,7 @@ export function activate(ui) {
     const id = ui.getContext().sessionId;
     const inProject = !!root.querySelector('.header-crumb-project');
     trackProject(inProject ? id : '');
+    titles.legacy();
     const seat = selected();
     const scope = seat?.workspace || '';
     const rows = scope

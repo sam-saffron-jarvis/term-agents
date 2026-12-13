@@ -42,6 +42,14 @@ class Model(BaseHTTPRequestHandler):
             )
             if tag in prompt
         )
+        answer = "Answer: " + identity
+        if "You generate concise, specific titles" in prompt:
+            latest = "last train" in str(payload["messages"])
+            answer = json.dumps({
+                "short_title": "Evening train times" if latest else "Museum opening hours",
+                "long_title": "Catch the last train home" if latest else "Check the museum's opening hours",
+                "confidence": 0.95,
+            })
         body = {
             "id": "test",
             "created": 1,
@@ -52,7 +60,7 @@ class Model(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
         for delta, end in [
-            ({"role": "assistant", "content": "Answer: " + identity}, None),
+            ({"role": "assistant", "content": answer}, None),
             ({}, "stop"),
         ]:
             chunk = {
@@ -72,7 +80,7 @@ def http(url, payload=None):
 
 
 @contextlib.contextmanager
-def fixture(home, model_port, projects=False):
+def fixture(home, model_port, projects=False, titles=False):
     home = Path(home)
     cwd = home / "project"
     cwd.mkdir()
@@ -97,7 +105,7 @@ providers:
     model: fixture
     fast_model: fixture
 serve:
-  auto_title: false
+  auto_title: {"true" if titles else "false"}
 """)
     for name in ["one", "two", "three", "four", "five", "six"]:
         agent = cfg / "agents" / name
@@ -193,10 +201,10 @@ serve:
 if __name__ == "__main__":
     with ThreadingHTTPServer(("127.0.0.1", 0), Model) as model:
         threading.Thread(target=model.serve_forever, daemon=True).start()
-        for mode in os.getenv("MODES", "personal projects").split():
+        for mode in os.getenv("MODES", "personal projects titles").split():
             with (
                 tempfile.TemporaryDirectory() as home,
-                fixture(home, model.server_port, mode == "projects") as base,
+                fixture(home, model.server_port, mode == "projects", mode == "titles") as base,
             ):
                 subprocess.run(
                     ["node", str(ROOT / "tests/browser.mts"), base, mode],

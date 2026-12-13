@@ -1,12 +1,12 @@
 # Agents for term-llm
 
-Put a few favourite agents beside your chats. Select a name to resume one ongoing conversation, a face to edit the agent, or the pencil for a separate chat. On a phone, swipe through the names under the header. **•••** opens the full team.
+Select a name to resume an ongoing conversation, a face to edit, or the pencil for a separate chat. On phones, swipe under the header or tap **•••**.
 
 ![The profile drawer and the phone switcher, using a synthetic research assistant](.github/screens.jpg)
 
 ## Install
 
-Use [term-llm](https://github.com/term-llm/term-llm) with Web extension databases, native agent files, memory and jobs. Tested against [60dbd0dd](https://github.com/term-llm/term-llm/commit/60dbd0dd). Earlier builds with the same version string may lack these APIs.
+Use [term-llm](https://github.com/term-llm/term-llm) with extension databases, agent files, memory and jobs. Tested on [60dbd0dd](https://github.com/term-llm/term-llm/commit/60dbd0dd); older builds sharing its version may lack APIs.
 
 Run as the user serving the Web UI:
 
@@ -20,8 +20,9 @@ Start with **Agents → +**. Pin an installed native agent or create a user agen
 
 ## How it works
 
-- **Ongoing** is a bookmark to a real Term session, not an unlimited context window. It is created on the first tap, without sending anything. Turning the preference off makes future taps start new chats; turning it back on reuses the bookmark. The usual **New chat** and the pencil never replace it. Concurrent first opens can leave a spare blank chat, not two bookmarks.
-- A profile’s name, role, face, group label and starter questions belong to its team. Each expanded project has its own team and bookmarks. A group is a heading, not an automatic multi-agent run. Removing a seat forgets the bookmark but does not delete the agent or conversations.
+- **Ongoing** bookmarks a native session on first tap without sending. Context limits apply. Disable to start fresh; re-enable to resume. Neither **New chat** nor the pencil replaces it. Simultaneous opens can leave a spare blank chat.
+- Sidebar and **•••** show ongoing titles beneath names. With [`ui.sessions.refreshTitle`](https://github.com/term-llm/term-llm/pull/1500) and `serve.auto_title`, two new prompts qualify a generated title for a recent-topic model call (owners only). Manual names stick. Older hosts mirror visible sidebar titles.
+- Teams own labels, roles, faces, groups and starters. Each project has separate bookmarks and agents. Groups are headings, not runs. Unpinning forgets the bookmark without deleting agents or chats.
 - **Prompt** edits `system.md`; **Tools** browses native files, including `agent.yaml`. Changes affect the real agent across workspaces. Existing non-executable user files are editable, built-ins are read-only. Use native tools for binary files or scripts. Saves are revision-checked. Copy an unsaved draft before reloading a conflict.
 - **Memory** browses, searches and edits the agent’s native notes across workspaces. Open recorded source conversations where available. Confirmed deletion removes the fragment and source links, not the original conversations. **Clock** inspects schedules and runs. Both features need owner access; jobs need a configured scheduler. Read [Term’s extension guide](https://github.com/term-llm/term-llm/blob/main/docs-site/content/guides/extensions.md) before connecting a separate scheduler: it gives owners read access to all its jobs.
 - **Consult** appends a plain-text request naming the selected agents and asking the current model to use `spawn_agent`. It neither sends the draft nor guarantees delegation. The active agent must support it. Look for actual tool calls in the native transcript. Conversation starters also just fill the composer.
@@ -43,4 +44,4 @@ node tests/navigation.mts
 python3 tests/run.py
 ```
 
-The integration tests create disposable homes, approve only their copies of this checkout, and use a loopback fixture model. They test real native turns, conflicts, two-device bookmarks, project isolation, mobile taps and drafts, and a visual-viewport keyboard simulation. `CHROMIUM` can point to a system binary. WebKit with touch emulation is not a physical iPhone test.
+Tests use disposable homes, local approvals and a loopback model. They exercise native conversations, titles, conflicts, shared bookmarks, projects, taps, drafts and keyboard simulation. `CHROMIUM` can point to a system binary. WebKit with touch emulation is not a physical iPhone test.

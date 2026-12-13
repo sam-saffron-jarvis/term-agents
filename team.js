@@ -14,7 +14,7 @@ import {
 import { defaults, changes, key, pin, save } from './roster.js';
 import { files, memories, memoryNote, jobs } from './inspect.js';
 
-export function teamUI(ui, show, open, notice, updated) {
+export function teamUI(ui, show, open, notice, subtitle, updated) {
   function edit(seat, tab = 'Profile', opts = {}) {
     const { agent, workspace } = seat;
     const p = show(
@@ -303,7 +303,7 @@ export function teamUI(ui, show, open, notice, updated) {
           'div',
           'ta-person',
           button(`Edit ${seat.label}`, () => edit(seat), 'ta-avatar', face(seat)),
-          row(seat.label, seat.role, () => {
+          row(seat.label, subtitle(seat), () => {
             p.close();
             open(seat);
           }),
