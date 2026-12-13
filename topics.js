@@ -30,7 +30,9 @@ export function topics(ui, sidebar) {
         entry.last = snapshot.responseId;
         // A different tab may get there first. The server checks eligibility
         // again and publishes a native metadata change. Never retry a mutation.
-        ui.sessions.refreshTitle(snapshot).catch(() => {});
+        ui.sessions
+          .refreshTitle(snapshot, { lookbackHours: 5, maxTurns: 10, minNewTurns: 2 })
+          .catch(() => {});
       });
     }
     return entry;

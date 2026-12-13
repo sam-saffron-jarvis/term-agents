@@ -182,9 +182,9 @@ async function mobile(engine: Browser, name: string, expected: string) {
   }
 }
 async function topics(page: Page) {
-  const calls: string[] = [];
+  const calls: { url: string; body: Record<string, unknown> }[] = [];
   page.on('request', (req) => {
-    if (req.url().endsWith('/title/refresh')) calls.push(req.url());
+    if (req.url().endsWith('/title/refresh')) calls.push({ url: req.url(), body: req.postDataJSON() });
   });
   const supported = await page.evaluate(() => !!window.testHost.sessions.watchTitle);
   await btn(page, 'Chat with One').click();
@@ -227,7 +227,12 @@ async function topics(page: Page) {
   await turn('Keep this label', 4);
   await btn(page, 'Open sidebar').click();
   assert.equal(await topic.textContent(), 'My own title');
-  assert.ok(calls.every((url) => url.endsWith(`/sessions/${id}/title/refresh`)));
+  for (const { url, body } of calls) {
+    assert.ok(url.endsWith(`/sessions/${id}/title/refresh`));
+    assert.equal(body.lookback_hours, 5);
+    assert.equal(body.max_turns, 10);
+    assert.equal(body.min_new_turns, 2);
+  }
   assert.equal(calls.length, supported ? 3 : 0);
   console.log(
     'PASS',
