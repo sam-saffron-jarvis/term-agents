@@ -1,0 +1,6 @@
+title: Agents
+description: Pin a team to the sidebar, give each agent an ongoing chat, and manage native prompts, memories and jobs.
+format_version: 1
+js: main.js
+css: style.css
+database: true
