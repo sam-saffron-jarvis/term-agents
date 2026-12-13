@@ -57,6 +57,35 @@ async function send(p: Page, text: string, voice: string) {
     .first()
     .waitFor();
 }
+// Mobile Safari resizes the visual viewport, not necessarily the window.
+async function keyboard(phone: Page, height?: number) {
+  await phone.evaluate(async (height) => {
+    if (height) Object.defineProperty(visualViewport, 'height', { configurable: true, value: height });
+    else delete visualViewport.height;
+    visualViewport.dispatchEvent(new Event('resize'));
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  }, height);
+}
+async function mobileScroll(phone: Page) {
+  const chat = phone.locator('#chatScroll');
+  const replies = chat.getByText('Answer: VOICE-four', { exact: true });
+  const count = await replies.count();
+  const gap = () => chat.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop);
+  await phone.locator('#promptInput').fill('An earlier line of the conversation.\n'.repeat(60));
+  await keyboard(phone, 409);
+  await btn(phone, 'Send message').tap();
+  await replies.nth(count).waitFor();
+  assert.ok((await chat.evaluate((el) => el.scrollTop)) > 850);
+  assert.ok(Math.abs(await gap()) <= 1);
+  // A single resize restores the rail after send. It must not hide the last line.
+  await keyboard(phone);
+  const missed = await gap();
+  assert.ok(Math.abs(missed) <= 1, `Missed the last ${missed}px after keyboard dismissal`);
+  const reading = await chat.evaluate((el) => (el.scrollTop -= 650));
+  await keyboard(phone, 409);
+  await keyboard(phone);
+  assert.equal(await chat.evaluate((el) => el.scrollTop), reading);
+}
 async function mobile(engine: Browser, name: string, expected: string) {
   const phone = await tab(engine, 390);
   phone.on('dialog', (d) => d.accept());
@@ -76,21 +105,14 @@ async function mobile(engine: Browser, name: string, expected: string) {
     await tap('Agents menu');
     await btn(dialog(phone), 'Edit Three').tap();
     await snapshot(phone, name + '-edit');
-    // iOS changes visualViewport with a keyboard, not the layout viewport.
-    await phone.evaluate(() => {
-      Object.defineProperty(visualViewport, 'height', { configurable: true, value: 409 });
-      visualViewport.dispatchEvent(new Event('resize'));
-    });
+    await keyboard(phone, 409);
     assert.equal(await phone.locator('.ta-rail').isVisible(), false);
     assert.ok(
       await dialog(phone)
         .locator('.ta-actions')
         .evaluate((n) => n.getBoundingClientRect().bottom <= 410),
     );
-    await phone.evaluate(() => {
-      delete visualViewport.height;
-      visualViewport.dispatchEvent(new Event('resize'));
-    });
+    await keyboard(phone);
 
     await btn(dialog(phone), 'Happy').tap();
     await btn(dialog(phone), 'Star').tap();
@@ -145,10 +167,11 @@ async function mobile(engine: Browser, name: string, expected: string) {
     }
     await phone.emulateMedia({ colorScheme: 'dark' });
     await snapshot(phone, name + '-dark');
+    await mobileScroll(phone);
     console.log(
       'PASS',
       name,
-      'touch switching, draft isolation, profile, short viewport, drawer, consultation, 320–430px',
+      'touch switching, post-send scroll, reading position, drafts, profile, short viewport, drawer, consultation, 320–430px',
     );
   } catch (e) {
     await snapshot(phone, name + '-mobile-fail');

@@ -32,9 +32,16 @@ export function activate(ui) {
   const rail = el('nav', 'ta ta-rail');
   rail.setAttribute('aria-label', 'Personal agents');
   const track = el('div', 'ta-track');
+  const phone = window.matchMedia('(max-width: 767px)');
   function sizeRail() {
     const visualHeight = window.visualViewport?.height || innerHeight;
+    // Term has resized the chat for the keyboard. Check the bottom *before*
+    // restoring the rail, or its height becomes a gap. Keep Term's own pin in
+    // sync through the remaining resize events, but leave readers alone.
+    const chat = phone.matches && rail.isConnected && !rail.hidden && root.querySelector('#chatScroll');
+    const pinned = chat && Math.abs(chat.scrollHeight - chat.clientHeight - chat.scrollTop) <= 1;
     rail.classList.toggle('ta-compact', visualHeight <= 520 || innerHeight - visualHeight > 120);
+    if (pinned) chat.dispatchEvent(new Event('term-llm:scroll-transcript-to-tail'));
   }
   window.visualViewport?.addEventListener('resize', sizeRail);
   window.addEventListener('resize', sizeRail);
