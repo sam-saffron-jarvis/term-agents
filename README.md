@@ -6,9 +6,9 @@ Select a name to resume, a face to edit, or the pencil for a separate chat. On p
 
 ## Install
 
-Use [term-llm](https://github.com/term-llm/term-llm) with extension databases, agent files, memory and jobs. Tested on [60dbd0dd](https://github.com/term-llm/term-llm/commit/60dbd0dd); older builds sharing its version may lack APIs.
+Use [term-llm](https://github.com/term-llm/term-llm) with extension databases, agent files, memory and jobs. Tested on [60dbd0dd](https://github.com/term-llm/term-llm/commit/60dbd0dd); older builds may lack APIs.
 
-Run as the user serving the Web UI:
+As the Web UI server user:
 
 ```sh
 term-llm extensions install sam-saffron-jarvis/term-agents
@@ -20,8 +20,8 @@ Start with **Agents → +**. Pin an installed native agent or create a user agen
 
 ## How it works
 
-- **Ongoing** bookmarks a native session on first tap without sending. Context limits apply. Disable to start fresh; re-enable to resume. Neither **New chat** nor the pencil replaces it. Simultaneous opens can leave a spare blank chat.
-- Sidebar and **•••** show ongoing titles beneath names. With [`ui.sessions.refreshTitle`](https://github.com/term-llm/term-llm/pull/1500) and `serve.auto_title`, owners refresh generated titles every two prompts or once after five idle hours. Only the last ten turns within five hours qualify. Manual names stick. Older hosts mirror visible titles.
+- **Ongoing** bookmarks a chat without sending. Turn it off to start fresh; new chats never replace the bookmark. Simultaneous opens may leave a spare blank chat. With `ui.sessions.setContextPolicy`, the next eligible send after five idle hours keeps the chat and scrollback but limits old model context to two exchanges and 2,000 estimated tokens. Older hosts keep their usual behavior.
+- Sidebar and **•••** show ongoing titles. With [`refreshTitle`](https://github.com/term-llm/term-llm/pull/1500) and `serve.auto_title`, owners refresh generated titles every two prompts or after five idle hours, using up to ten recent turns within five hours. Manual names stick; older hosts mirror visible titles.
 - Teams own labels, roles, faces, groups and starters. Projects have separate teams and bookmarks. Groups are headings, not runs. Unpinning forgets the bookmark without deleting agents or chats.
 - **Prompt** edits `system.md`; **Tools** browses native files, including `agent.yaml`. Changes affect the real agent across workspaces. Existing non-executable user files are editable, built-ins are read-only. Use native tools for binary files or scripts. Saves are revision-checked. Copy an unsaved draft before reloading a conflict.
 - **Memory** browses, searches and edits the agent’s native notes across workspaces. Open recorded source conversations where available. Confirmed deletion removes the fragment and source links, not the original conversations. **Clock** inspects schedules and runs. Both features need owner access; jobs need a configured scheduler. Read [Term’s extension guide](https://github.com/term-llm/term-llm/blob/main/docs-site/content/guides/extensions.md) before connecting a separate scheduler: it gives owners read access to all its jobs.
@@ -29,7 +29,7 @@ Start with **Agents → +**. Pin an installed native agent or create a user agen
 
 ## Trust and recovery
 
-For trusted personal servers. Uses native UI helpers. Trusted extensions can change real agents and their capabilities. The SQLite roster is **shared and writable across authenticated clients**, including linked devices with access to the extension database. Do not store secrets in profiles or starters. Pinning is not an access control. The database stores appearance, group labels, starters, native agent names, workspace and session IDs, and preferences. It does not copy conversations, files, memories or job output.
+For trusted personal servers. Uses native UI helpers. Trusted extensions can change real agents and their capabilities. The SQLite roster is **shared and writable across authenticated clients**, including authorized linked devices. Never store secrets in profiles or starters. Pinning is not access control. The database stores roster settings and bookmarks, not conversations, files, memories or job output.
 
 For a local checkout, put the extension in the server’s extensions directory as `term-agents`, run `term-llm extensions approve-db term-agents`, then rescan. For a reviewed non-interactive GitHub install, SQL requires `--allow-db` in addition to `--yes`. Session creation is deliberate. The Personal sidebar, header and empty-chat placements depend on Term’s current DOM; project slots use `ui.projects.mount`. After a host upgrade, check both layouts. If an extension breaks the page, open `?safe-mode=1` and disable it. Disabling does not roll back native changes.
 
@@ -40,6 +40,7 @@ Linux, Node 22.18+ (native `.mts`), Python 3.11+, `script` from util-linux and t
 ```sh
 npm install --no-save --package-lock=false playwright
 npx playwright install chromium webkit
+node --test tests/topics.mts
 node tests/navigation.mts
 python3 tests/run.py
 ```

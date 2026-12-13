@@ -1,10 +1,28 @@
 import { el } from './elements.js';
 
-// Keep titles in Term. Watch the actual bookmarks, not every chat with a
-// matching agent: the pencil and the native New chat flow are independent.
+const idlePolicy = Object.freeze({ idleHours: 5, retainTurns: 2, retainTokens: 2000 });
+
+// Watch bookmarks, not every chat with a matching agent. The pencil and
+// native New chat stay independent.
 export function topics(ui, sidebar) {
+  const { sessions } = ui;
   const watched = new Map();
-  const native = !!(ui.sessions.watchTitle && ui.sessions.refreshTitle);
+  const registered = new Set();
+  const native = typeof sessions.watchTitle === 'function';
+  const refresh = typeof sessions.refreshTitle === 'function';
+  const context = typeof sessions.setContextPolicy === 'function';
+
+  function syncPolicy(bookmark) {
+    if (!context) return;
+    // A seat's cleanup must not clear another matching seat's opt-in.
+    const wanted = [...watched.values()].some(
+      (entry) => entry.seat.bookmark === bookmark && entry.match,
+    );
+    if (wanted === registered.has(bookmark)) return;
+    sessions.setContextPolicy(bookmark, wanted ? idlePolicy : null);
+    if (wanted) registered.add(bookmark);
+    else registered.delete(bookmark);
+  }
   function paint(entry) {
     const { seat, title } = entry;
     const text = title || seat.role || seat.agent;
@@ -20,22 +38,33 @@ export function topics(ui, sidebar) {
     }
   }
   function start(seat) {
-    const entry = { seat, title: '', last: '' };
+    const entry = { seat, title: '', last: '', match: false };
+    watched.set(seat.id, entry);
     if (native) {
-      entry.stop = ui.sessions.watchTitle(seat.bookmark, (snapshot) => {
-        const match = snapshot && snapshot.agent === seat.agent && snapshot.projectId === seat.workspace;
-        entry.title = match ? snapshot.title : '';
+      entry.stop = sessions.watchTitle(seat.bookmark, (snapshot) => {
+        if (watched.get(seat.id) !== entry) return;
+        entry.match =
+          snapshot?.id === seat.bookmark &&
+          snapshot.agent === seat.agent &&
+          snapshot.projectId === seat.workspace;
+        entry.title = entry.match ? snapshot.title : '';
         paint(entry);
-        if (!match || !snapshot.responseId || entry.last === snapshot.responseId) return;
-        entry.last = snapshot.responseId;
-        // A different tab may get there first. The server checks eligibility
-        // again and publishes a native metadata change. Never retry a mutation.
-        ui.sessions
-          .refreshTitle(snapshot, { lookbackHours: 5, maxTurns: 10, minNewTurns: 2 })
-          .catch(() => {});
+        if (refresh && entry.match && snapshot.responseId && entry.last !== snapshot.responseId) {
+          entry.last = snapshot.responseId;
+          // The server rechecks eligibility. Never retry a mutation.
+          sessions
+            .refreshTitle(snapshot, { lookbackHours: 5, maxTurns: 10, minNewTurns: 2 })
+            .catch(() => {});
+        }
+        syncPolicy(seat.bookmark);
       });
     }
     return entry;
+  }
+  function stop(id, entry) {
+    watched.delete(id);
+    entry.stop?.();
+    syncPolicy(entry.seat.bookmark);
   }
   function sync(groups) {
     const keep = new Set();
@@ -44,19 +73,21 @@ export function topics(ui, sidebar) {
         if (!seat.ongoing || !seat.bookmark || keep.has(seat.id)) continue;
         keep.add(seat.id);
         let entry = watched.get(seat.id);
-        if (!entry || entry.seat.bookmark !== seat.bookmark || entry.seat.agent !== seat.agent) {
-          entry?.stop?.();
+        if (
+          !entry ||
+          entry.seat.bookmark !== seat.bookmark ||
+          entry.seat.agent !== seat.agent ||
+          entry.seat.workspace !== seat.workspace
+        ) {
+          if (entry) stop(seat.id, entry);
           entry = start(seat);
-          watched.set(seat.id, entry);
         }
         entry.seat = seat;
         paint(entry);
       }
     }
     for (const [id, entry] of watched) {
-      if (keep.has(id)) continue;
-      entry.stop?.();
-      watched.delete(id);
+      if (!keep.has(id)) stop(id, entry);
     }
   }
   // On earlier builds mirror an already visible native sidebar title only.

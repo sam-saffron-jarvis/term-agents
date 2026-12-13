@@ -59,7 +59,10 @@ export function activate(ui) {
     stopLinked,
     railRows;
   function syncTitles() {
-    titles.sync([...teams.values(), linkedRows]);
+    // A loaded team owns its workspace, even when now empty after an unpin.
+    const groups = [...teams.values()];
+    if (linkedRows.length && !teams.has(linkedRows[0].workspace)) groups.push(linkedRows);
+    titles.sync(groups);
   }
   // Pinned / Recent / Search rows do not carry a project ID. Only the native
   // breadcrumb plus an actual project bookmark can resolve a collapsed team.
@@ -80,7 +83,12 @@ export function activate(ui) {
           activeKey = '';
           schedule();
         },
-        (e) => notice(e.message),
+        (e) => {
+          if (linkedId !== id) return;
+          linkedRows = [];
+          syncTitles();
+          notice(e.message);
+        },
       );
   }
   function renderRail(scope, rows) {
@@ -137,7 +145,7 @@ export function activate(ui) {
     container.append(tools, section);
     function renderSeats({ rows }) {
       seats = rows;
-      teams.set(container, rows);
+      teams.set(workspace, rows);
       const groups = new Map();
       for (const seat of rows) {
         if (!groups.has(seat.section)) groups.set(seat.section, []);
@@ -180,12 +188,13 @@ export function activate(ui) {
       });
     refreshers.set(workspace, refresh);
     const stop = ui.db.watch('roster', { workspace }, renderSeats, (e) => {
+      renderSeats({ rows: [] });
       section.replaceChildren(note(`Agents: ${e.message}`));
     });
     return () => {
       stop();
       if (refreshers.get(workspace) === refresh) refreshers.delete(workspace);
-      teams.delete(container);
+      if (teams.get(workspace) === seats) teams.delete(workspace);
       syncTitles();
       activeKey = '';
       schedule();
